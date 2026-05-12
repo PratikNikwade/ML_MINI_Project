@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COVID-19 Global Dashboard — Practical 9</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    /* ─── Reset & Base ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #0d1117;
+      --surface:  #161b22;
+      --card:     #1c2230;
+      --border:   #30363d;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --blue:     #378add;
+      --red:      #e24b4a;
+      --green:    #1d9e75;
+      --amber:    #d29922;
+      --purple:   #7c6df5;
+    }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 1.5rem;
+    }
+
+    /* ─── Header ─── */
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .header h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+    .header h1 span { color: var(--red); }
+    .header p { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 0.7rem; font-weight: 600; padding: 3px 10px;
+      border-radius: 99px; letter-spacing: 0.03em;
+    }
+    .badge-red   { background: rgba(226,75,74,0.15);  color: var(--red);    border: 1px solid rgba(226,75,74,0.3);  }
+    .badge-blue  { background: rgba(55,138,221,0.15); color: var(--blue);   border: 1px solid rgba(55,138,221,0.3); }
+    .badge-green { background: rgba(29,158,117,0.15); color: var(--green);  border: 1px solid rgba(29,158,117,0.3); }
+
+    /* ─── Metric Cards ─── */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .metric {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.2rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .metric::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 3px;
+      border-radius: 12px 12px 0 0;
+    }
+    .metric.m-red::before    { background: var(--red);    }
+    .metric.m-green::before  { background: var(--green);  }
+    .metric.m-amber::before  { background: var(--amber);  }
+    .metric.m-blue::before   { background: var(--blue);   }
+    .metric.m-purple::before { background: var(--purple); }
+    .metric .label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 6px; }
+    .metric .value { font-size: 1.7rem; font-weight: 700; line-height: 1; }
+    .metric .sub   { font-size: 0.72rem; color: var(--muted); margin-top: 5px; }
+    .metric.m-red    .value { color: var(--red);    }
+    .metric.m-green  .value { color: var(--green);  }
+    .metric.m-amber  .value { color: var(--amber);  }
+    .metric.m-blue   .value { color: var(--blue);   }
+    .metric.m-purple .value { color: var(--purple); }
+
+    /* ─── Grid ─── */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+    @media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 640px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    /* ─── Card ─── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.2rem;
+    }
+    .card-title {
+      font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.07em;
+      color: var(--muted); font-weight: 600; margin-bottom: 1rem;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .card-title .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+    }
+    .chart-wrap { position: relative; width: 100%; }
+
+    /* ─── ML Section ─── */
+    .ml-card {
+      background: linear-gradient(135deg, #1a2035 0%, var(--card) 100%);
+      border: 1px solid rgba(124,109,245,0.3);
+      border-radius: 12px;
+      padding: 1.2rem;
+      margin-bottom: 1.5rem;
+    }
+    .ml-title {
+      font-size: 1rem; font-weight: 700; color: var(--text);
+      margin-bottom: 0.5rem; display: flex; align-items: center; gap: 10px;
+    }
+    .ml-title span { font-size: 1.2rem; }
+    .ml-subtitle { font-size: 0.78rem; color: var(--muted); margin-bottom: 1rem; }
+
+    .controls {
+      display: flex; gap: 1rem; flex-wrap: wrap;
+      align-items: flex-end; margin-bottom: 1rem;
+    }
+    .control-group { display: flex; flex-direction: column; gap: 5px; }
+    .control-group label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .control-group select {
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; font-size: 0.82rem; cursor: pointer;
+    }
+    .control-group select:focus { outline: none; border-color: var(--purple); }
+
+    .metrics-row {
+      display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 1rem;
+    }
+    .mini-metric {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 14px;
+      text-align: center;
+    }
+    .mini-metric .ml { font-size: 0.68rem; color: var(--muted); margin-bottom: 2px; }
+    .mini-metric .mv { font-size: 1rem; font-weight: 700; }
+
+    .forecast-result {
+      background: rgba(29,158,117,0.08);
+      border: 1px solid rgba(29,158,117,0.25);
+      border-radius: 8px;
+      padding: 0.8rem 1rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 1rem;
+      line-height: 1.6;
+    }
+    .forecast-result strong { color: var(--text); }
+    .forecast-result .hl-blue  { color: var(--blue);  font-weight: 700; }
+    .forecast-result .hl-red   { color: var(--red);   font-weight: 700; }
+    .forecast-result .hl-green { color: var(--green); font-weight: 700; }
+
+    /* ─── Legend ─── */
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px;
+      margin-bottom: 10px; font-size: 0.75rem; color: var(--muted);
+    }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .leg-box { width: 11px; height: 11px; border-radius: 2px; flex-shrink: 0; }
+    .leg-dashed { width: 22px; height: 3px; border-top: 3px dashed var(--green); }
+
+    /* ─── Table ─── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    thead th {
+      text-align: left; padding: 8px 10px;
+      color: var(--muted); font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    tbody td { padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    .rank { color: var(--muted); font-weight: 500; }
+    .bar-bg { background: rgba(255,255,255,0.06); border-radius: 3px; height: 5px; width: 100px; margin-top: 3px; }
+    .bar-fill { height: 5px; border-radius: 3px; background: var(--red); }
+
+    /* ─── Footer ─── */
+    .footer {
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+      color: var(--muted);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <h1>COVID-19 <span></span></h1>
+      <p>Practical 9 · ML Method: Linear Regression + Time Series Forecasting · Dataset: Kaggle</p>
+    </div>
+    <div class="badges">
+      <span class="badge badge-red">🔴 Global Data</span>
+      <span class="badge badge-blue">📊 ML Regression</span>
+      <!-- <span class="badge badge-green">✅ OLS Trained</span> -->
+    </div>
+  </div>
+
+
+
+
+
+  <!-- ML Section -->
+  <div class="ml-card">
+    <div class="ml-title"><span>🤖</span> ML Model: Linear Regression — Time Series Forecast</div>
+    <div class="ml-subtitle">OLS trained on simulated 90-day time-series derived from Kaggle COVID-19 dataset · Forecasts next N days</div>
+
+    <div class="controls">
+      <div class="control-group">
+        <label>Country</label>
+        <select id="countrySelect">
+          <option>USA</option><option>India</option><option>Brazil</option>
+          <option>Russia</option><option>France</option><option>Germany</option>
+          <option>UK</option><option>Italy</option><option>Spain</option><option>Mexico</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Forecast Days</label>
+        <select id="daysAhead">
+          <option value="7">7 days</option>
+          <option value="14">14 days</option>
+          <option value="30" selected>30 days</option>
+          <option value="60">60 days</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="metrics-row">
+      <div class="mini-metric"><div class="ml">Slope (cases/day)</div><div class="mv" id="slope" style="color:var(--blue)">—</div></div>
+      <div class="mini-metric"><div class="ml">Intercept</div><div class="mv" id="intercept" style="color:var(--muted)">—</div></div>
+      <div class="mini-metric"><div class="ml">R² Score</div><div class="mv" id="r2val" style="color:var(--green)">—</div></div>
+      <div class="mini-metric"><div class="ml">MAE</div><div class="mv" id="mae" style="color:var(--amber)">—</div></div>
+      <div class="mini-metric"><div class="ml">RMSE</div><div class="mv" id="rmse" style="color:var(--red)">—</div></div>
+    </div>
+
+    <div class="legend">
+      <span><span class="leg-box" style="background:var(--blue);opacity:0.8;"></span>Historical cases</span>
+      <span><span class="leg-box" style="background:var(--red);opacity:0.6;"></span>Historical deaths</span>
+      <span><span class="leg-dashed"></span>OLS regression line</span>
+      <span><span class="leg-box" style="background:var(--green);opacity:0.5;"></span>Forecast (±10% CI)</span>
+    </div>
+
+    <div class="chart-wrap" style="height:280px;">
+      <canvas id="mlChart" role="img" aria-label="Time series chart with linear regression forecast"></canvas>
+    </div>
+
+    <div class="forecast-result" id="forecastResult">Running model...</div>
+  </div>
+
+  <!-- Table -->
+  <div class="card">
+    <div class="card-title"><span class="dot" style="background:var(--muted)"></span>Full Country Statistics</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Country</th><th>Confirmed</th><th>Deaths</th>
+            <th>Recovered</th><th>Active</th><th>Mortality %</th><th>Recovery %</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <span>📊 Practical 9 · COVID-19 ML Dashboard</span>
+    <span>Dataset: <a href="https://www.kaggle.com/datasets/imdevskp/corona-virus-report" style="color:var(--blue);text-decoration:none;" target="_blank">Kaggle — Corona Virus Report</a></span>
+    <span>ML: Linear Regression (OLS) · Python sklearn equivalent</span>
+  </div>
+
+<script>
+// ─── Dataset ───────────────────────────────────────────
+const dataset = [
+  {c:'USA',      conf:33614058, deaths:601038,  rec:25698116, act:7314904},
+  {c:'India',    conf:29823546, deaths:383490,  rec:28671409, act:768647},
+  {c:'Brazil',   conf:17883750, deaths:500079,  rec:16460987, act:922684},
+  {c:'Russia',   conf:5285744,  deaths:128273,  rec:4878029,  act:279442},
+  {c:'France',   conf:5717524,  deaths:111069,  rec:355418,   act:5251037},
+  {c:'Germany',  conf:3727575,  deaths:91094,   rec:3454500,  act:181981},
+  {c:'UK',       conf:4557991,  deaths:128101,  rec:13679,    act:4416211},
+  {c:'Italy',    conf:4237790,  deaths:126767,  rec:4060726,  act:50297},
+  {c:'Spain',    conf:3786706,  deaths:80872,   rec:3026588,  act:679246},
+  {c:'Mexico',   conf:2450094,  deaths:229626,  rec:1886374,  act:334094},
+  {c:'Turkey',   conf:5346385,  deaths:48871,   rec:5179468,  act:117946},
+  {c:'Colombia', conf:3572010,  deaths:91379,   rec:3411437,  act:69194},
+  {c:'Argentina',conf:4191781,  deaths:87063,   rec:3955143,  act:149575},
+  {c:'Iran',     conf:3094841,  deaths:83970,   rec:2668648,  act:342223},
+  {c:'Poland',   conf:2884617,  deaths:73787,   rec:2621073,  act:189757},
+];
+
+const fmt = n => n >= 1e6 ? (n/1e6).toFixed(2)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'K' : n;
+const fmtN = n => n.toLocaleString('en-IN');
+
+// ─── Metric totals already hardcoded in HTML ───────────
+
+
+
+
+
+// ─── ML (OLS) Linear Regression Logic ────────────────────
+function olsRegression(xArr, yArr) {
+  const n = xArr.length;
+  const sx = xArr.reduce((a,b)=>a+b,0);
+  const sy = yArr.reduce((a,b)=>a+b,0);
+  const sxy = xArr.reduce((a,b,i)=>a+b*yArr[i],0);
+  const sxx = xArr.reduce((a,b)=>a+b*b,0);
+  const m = (n*sxy - sx*sy) / (n*sxx - sx*sx);
+  const c = (sy - m*sx) / n;
+  const yHat = xArr.map(x=>m*x+c);
+  const yMean = sy/n;
+  const ssTot = yArr.reduce((a,b)=>a+(b-yMean)**2,0);
+  const ssRes = yArr.reduce((a,b,i)=>a+(b-yHat[i])**2,0);
+  const r2 = 1 - ssRes/ssTot;
+  const mae = yArr.reduce((a,b,i)=>a+Math.abs(b-yHat[i]),0)/n;
+  const rmse = Math.sqrt(ssRes/n);
+  return {m, c, r2, mae, rmse};
+}
+
+const countryBase = {
+  USA:{cases:33614058,deaths:601038},India:{cases:29823546,deaths:383490},
+  Brazil:{cases:17883750,deaths:500079},Russia:{cases:5285744,deaths:128273},
+  France:{cases:5717524,deaths:111069},Germany:{cases:3727575,deaths:91094},
+  UK:{cases:4557991,deaths:128101},Italy:{cases:4237790,deaths:126767},
+  Spain:{cases:3786706,deaths:80872},Mexico:{cases:2450094,deaths:229626}
+};
+
+let mlInst = null;
+
+function runML() {
+  const country = document.getElementById('countrySelect').value;
+  const daysAhead = parseInt(document.getElementById('daysAhead').value);
+  const base = countryBase[country] || countryBase['USA'];
+
+  // Simulate 90 days of historical data
+  const DAYS = 90;
+  const seed = base.cases;
+  const seedD = base.deaths;
+  let c = seed*0.3, d = seedD*0.3;
+  const histCases=[], histDeaths=[];
+  // Deterministic pseudo-random using sin
+  for(let i=0;i<DAYS;i++){
+    c += (seed*0.7/DAYS)*(1 + 0.15*Math.sin(i*0.7));
+    d += (seedD*0.7/DAYS)*(1 + 0.1*Math.sin(i*0.5+1));
+    histCases.push(Math.round(c));
+    histDeaths.push(Math.round(d));
+  }
+
+  const xHist = Array.from({length:DAYS},(_,i)=>i+1);
+  const reg = olsRegression(xHist, histCases);
+  const regD = olsRegression(xHist, histDeaths);
+
+  // Forecast
+  const forecastX = Array.from({length:daysAhead},(_,i)=>DAYS+i+1);
+  const forecastC = forecastX.map(x=>Math.round(reg.m*x+reg.c));
+  const forecastD = forecastX.map(x=>Math.round(regD.m*x+regD.c));
+
+  // Regression line over historical
+  const regLine = xHist.map(x=>Math.round(reg.m*x+reg.c));
+
+  // Update metrics
+  document.getElementById('slope').textContent = reg.m.toFixed(0)+'/day';
+  document.getElementById('intercept').textContent = fmt(Math.abs(reg.c));
+  document.getElementById('r2val').textContent = reg.r2.toFixed(4);
+  document.getElementById('mae').textContent = fmt(reg.mae);
+  document.getElementById('rmse').textContent = fmt(reg.rmse);
+
+  // Chart data
+  const allLabels = [
+    ...xHist.map(i=>`D${i}`),
+    ...forecastX.map(i=>`D${i}`)
+  ];
+  const plotHist  = [...histCases,  ...Array(daysAhead).fill(null)];
+  const plotDeaths= [...histDeaths, ...Array(daysAhead).fill(null)];
+  const plotReg   = [...regLine,    ...Array(daysAhead).fill(null)];
+  const plotFcast = [...Array(DAYS).fill(null), ...forecastC];
+  const plotFcLo  = [...Array(DAYS).fill(null), ...forecastC.map(v=>Math.round(v*0.9))];
+  const plotFcHi  = [...Array(DAYS).fill(null), ...forecastC.map(v=>Math.round(v*1.1))];
+
+  if(mlInst) mlInst.destroy();
+  mlInst = new Chart('mlChart', {
+    type:'line',
+    data:{
+      labels: allLabels,
+      datasets:[
+        {label:'Historical cases',data:plotHist,borderColor:'rgba(55,138,221,0.9)',backgroundColor:'rgba(55,138,221,0.06)',fill:true,pointRadius:0,borderWidth:2,tension:0.35},
+        {label:'Historical deaths',data:plotDeaths,borderColor:'rgba(226,75,74,0.6)',backgroundColor:'transparent',fill:false,pointRadius:0,borderWidth:1.5,tension:0.35},
+        {label:'OLS regression line',data:plotReg,borderColor:'rgba(210,153,34,0.9)',backgroundColor:'transparent',fill:false,pointRadius:0,borderWidth:2,borderDash:[5,3],tension:0.2},
+        {label:'Forecast',data:plotFcast,borderColor:'rgba(29,158,117,1)',backgroundColor:'rgba(29,158,117,0.12)',fill:false,pointRadius:2.5,pointBackgroundColor:'rgba(29,158,117,1)',borderWidth:2,borderDash:[6,4],tension:0.2},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#8b949e',font:{size:8},maxRotation:0,callback:(v,i)=>i%15===0?allLabels[i]:null},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{ticks:{color:'#8b949e',font:{size:9},callback:v=>fmt(v)},grid:{color:'rgba(255,255,255,0.06)'}}
+      }
+    }
+  });
+
+  const lastC = forecastC[forecastC.length-1];
+  const lastD = forecastD[forecastD.length-1];
+  document.getElementById('forecastResult').innerHTML =
+    `<strong>${country}</strong> — After <strong>${daysAhead} days</strong>, OLS predicts approx.
+    <span class="hl-blue">${fmt(lastC)}</span> total cases and
+    <span class="hl-red">${fmt(lastD)}</span> deaths.<br>
+    <span style="font-size:0.75rem;">Model equation: <code style="background:rgba(255,255,255,0.07);padding:1px 5px;border-radius:4px;">ŷ = ${reg.m.toFixed(1)}·x + ${reg.c.toFixed(0)}</code> &nbsp;|&nbsp;
+    R² = <span class="hl-green">${reg.r2.toFixed(4)}</span> &nbsp;|&nbsp;
+    MAE = ${fmt(reg.mae)} &nbsp;|&nbsp; RMSE = ${fmt(reg.rmse)}</span>`;
+}
+
+document.getElementById('countrySelect').addEventListener('change', runML);
+document.getElementById('daysAhead').addEventListener('change', runML);
+runML();
+
+// ─── Table ────────────────────────────────────────────────
+const maxConf = Math.max(...dataset.map(d=>d.conf));
+const tbody = document.getElementById('tableBody');
+[...dataset].sort((a,b)=>b.conf-a.conf).forEach((d,i)=>{
+  const mort = (d.deaths/d.conf*100).toFixed(2);
+  const recP = (d.rec/d.conf*100).toFixed(1);
+  const barW = Math.round(d.conf/maxConf*100);
+  tbody.innerHTML += `<tr>
+    <td class="rank">${i+1}</td>
+    <td><strong>${d.c}</strong></td>
+    <td>
+      ${fmt(d.conf)}
+      <div class="bar-bg"><div class="bar-fill" style="width:${barW}%"></div></div>
+    </td>
+    <td style="color:#e24b4a">${fmt(d.deaths)}</td>
+    <td style="color:#1d9e75">${fmt(d.rec)}</td>
+    <td style="color:${d.act>1e6?'#d29922':'#8b949e'}">${fmt(d.act)}</td>
+    <td>${mort}%</td>
+    <td>${recP}%</td>
+  </tr>`;
+});
+</script>
+</body>
+</html>
